@@ -37,6 +37,9 @@ class _EditorScreenState extends State<EditorScreen> {
   String _resolution = 'Auto (Original)';
   String _quality = '1080p';
   bool _isExporting = false;
+  
+  double _trimStart = 0.0;
+  double _trimEnd = 0.0;
 
   Map<String, dynamic> _framesData = {};
   String? _selectedFramePath;
@@ -48,6 +51,7 @@ class _EditorScreenState extends State<EditorScreen> {
   double _cropBottom = 0.0;
   double _cropLeft = 0.0;
   double _cropRight = 0.0;
+  
   double _padding = 0.15;
   bool _isCustomCrop = false;
   double _borderRadius = 16.0;
@@ -62,14 +66,28 @@ class _EditorScreenState extends State<EditorScreen> {
     _loadFrames();
     _controller = widget.video.createController()
       ..initialize().then((_) {
-        setState(() {});
-        _controller.setLooping(true);
+        setState(() {
+          _trimEnd = _controller.value.duration.inMilliseconds / 1000.0;
+        });
+        _controller.setLooping(false);
         _controller.play();
+        _controller.addListener(_videoLoopListener);
       }).catchError((e) {
         setState(() {
           _videoError = e.toString();
         });
       });
+  }
+
+  void _videoLoopListener() {
+    if (!_controller.value.isInitialized) return;
+    final pos = _controller.value.position.inMilliseconds / 1000.0;
+    if (pos >= _trimEnd && _controller.value.isPlaying) {
+      _controller.seekTo(Duration(milliseconds: (_trimStart * 1000).toInt()));
+      _controller.play();
+    } else if (pos < _trimStart) {
+      _controller.seekTo(Duration(milliseconds: (_trimStart * 1000).toInt()));
+    }
   }
 
   Future<void> _loadFrames() async {
@@ -79,7 +97,7 @@ class _EditorScreenState extends State<EditorScreen> {
       setState(() {
         _framesData = data;
         if (data.isNotEmpty) {
-          if (widget.source.type == 0 || widget.source.type == 1) {
+          if (widget.source.type == 0 || widget.source.type == 1 || widget.source.type == 3) {
             _selectedFramePath = 'frameless';
             _padding = widget.source.type == 0 ? 0.05 : 0.15;
             _resolution = 'Auto (Original)';
@@ -109,6 +127,7 @@ class _EditorScreenState extends State<EditorScreen> {
 
   @override
   void dispose() {
+    _controller.removeListener(_videoLoopListener);
     _controller.dispose();
     super.dispose();
   }
@@ -346,16 +365,8 @@ class _EditorScreenState extends State<EditorScreen> {
                                                 child: FittedBox(
                                                   fit: BoxFit.cover,
                                                   child: SizedBox(
-                                                    width:
-                                                        _controller.value.size.width ==
-                                                            0
-                                                        ? 100
-                                                        : _controller.value.size.width,
-                                                    height:
-                                                        _controller.value.size.height ==
-                                                            0
-                                                        ? 100
-                                                        : _controller.value.size.height,
+                                                    width: _controller.value.size.width == 0 ? 100.0 : _controller.value.size.width,
+                                                    height: _controller.value.size.height == 0 ? 100.0 : _controller.value.size.height,
                                                     child: VideoPlayer(_controller),
                                                   ),
                                                 ),
@@ -456,7 +467,14 @@ class _EditorScreenState extends State<EditorScreen> {
                         top: -scaledH * _cropTop,
                         width: scaledW,
                         height: scaledH,
-                        child: VideoPlayer(_controller),
+                        child: FittedBox(
+                          fit: BoxFit.cover,
+                          child: SizedBox(
+                            width: _controller.value.size.width == 0 ? 100.0 : _controller.value.size.width,
+                            height: _controller.value.size.height == 0 ? 100.0 : _controller.value.size.height,
+                            child: VideoPlayer(_controller),
+                          ),
+                        ),
                       ),
                     ],
                   ),
@@ -676,10 +694,6 @@ class _EditorScreenState extends State<EditorScreen> {
           _buildSidebarSection('Quality', _buildQualityPills()),
           const SizedBox(height: 24),
           _buildSidebarSection('Device Crop', _buildCropGrid()),
-          if (_isCustomCrop) ...[
-            const SizedBox(height: 12),
-            _buildSidebarSection('Custom Crop', _buildCropSliders()),
-          ],
           if (_selectedFramePath == 'frameless') ...[
             const SizedBox(height: 24),
             _buildSidebarSection('Border Radius', _buildCropSlider('Radius', _borderRadius, (v) => setState(() => _borderRadius = v), 100.0)),
@@ -904,30 +918,52 @@ class _EditorScreenState extends State<EditorScreen> {
         color: Colors.white,
         border: Border(top: BorderSide(color: Color(0xFFE5E5EA), width: 1)),
       ),
-      child: Center(
-        child: Container(
-          width: 40,
-          height: 40,
-          decoration: const BoxDecoration(
-            color: Color(0xFF0A84FF),
-            shape: BoxShape.circle,
-          ),
-          child: IconButton(
-            padding: EdgeInsets.zero,
-            icon: Icon(
-              _controller.value.isPlaying ? Icons.pause : Icons.play_arrow,
-              color: Colors.white,
-              size: 24,
+      child: Row(
+        children: [
+          const SizedBox(width: 24),
+          Container(
+            width: 40,
+            height: 40,
+            decoration: const BoxDecoration(
+              color: Color(0xFF0A84FF),
+              shape: BoxShape.circle,
             ),
-            onPressed: () {
-              setState(() {
-                _controller.value.isPlaying
-                    ? _controller.pause()
-                    : _controller.play();
-              });
-            },
+            child: IconButton(
+              padding: EdgeInsets.zero,
+              icon: Icon(
+                _controller.value.isPlaying ? Icons.pause : Icons.play_arrow,
+                color: Colors.white,
+                size: 24,
+              ),
+              onPressed: () {
+                setState(() {
+                  _controller.value.isPlaying
+                      ? _controller.pause()
+                      : _controller.play();
+                });
+              },
+            ),
           ),
-        ),
+          const SizedBox(width: 24),
+          if (_controller.value.isInitialized)
+            Expanded(
+              child: RangeSlider(
+                values: RangeValues(_trimStart, _trimEnd),
+                min: 0.0,
+                max: _controller.value.duration.inMilliseconds / 1000.0,
+                onChanged: (RangeValues values) {
+                  setState(() {
+                    _trimStart = values.start;
+                    _trimEnd = values.end;
+                  });
+                  _controller.seekTo(Duration(milliseconds: (_trimStart * 1000).toInt()));
+                },
+                activeColor: const Color(0xFF0A84FF),
+                inactiveColor: const Color(0xFFE5E5EA),
+              ),
+            ),
+          const SizedBox(width: 24),
+        ],
       ),
     );
   }
@@ -949,9 +985,9 @@ class _EditorScreenState extends State<EditorScreen> {
       final maskPath = '$workDir/xowcase_temp_mask.png';
       final tempFramePath = '$workDir/xowcase_temp_frame.png';
 
-      final durationSecs =
-          (_controller.value.duration.inMicroseconds / 1000000.0)
-              .toStringAsFixed(3);
+      final trimDuration = _trimEnd - _trimStart;
+      final durationSecs = trimDuration.toStringAsFixed(3);
+      final trimStartStr = _trimStart.toStringAsFixed(3);
 
       int canvasW = 1080;
       int canvasH = 1920;
@@ -1029,12 +1065,15 @@ class _EditorScreenState extends State<EditorScreen> {
       List<String> args;
 
       if (_selectedFramePath == 'frameless') {
-        final videoW = _controller.value.size.width == 0
-            ? 1920
+        final rawW = _controller.value.size.width == 0
+            ? 1920.0
             : _controller.value.size.width.toDouble();
-        final videoH = _controller.value.size.height == 0
-            ? 1080
+        final rawH = _controller.value.size.height == 0
+            ? 1080.0
             : _controller.value.size.height.toDouble();
+
+        final videoW = rawW;
+        final videoH = rawH;
 
         double scale = 1.0;
         if (videoW > canvasW * (1.0 - _padding) ||
@@ -1102,6 +1141,8 @@ class _EditorScreenState extends State<EditorScreen> {
         await AppPaths.writeBytes(maskPath, maskByteData!.buffer.asUint8List());
 
         args = [
+          '-ss', trimStartStr,
+          '-t', durationSecs,
           '-i', _videoPath,
           '-framerate', '60', '-loop', '1', '-t', durationSecs, '-i', maskPath,
           '-framerate', '60', '-loop', '1', '-t', durationSecs, '-i', bgPath,
@@ -1157,6 +1198,9 @@ class _EditorScreenState extends State<EditorScreen> {
         final cropOffsetX = (scaledFrameW * _cropLeft).toInt();
         final cropOffsetY = (scaledFrameH * _cropTop).toInt();
 
+        final rawW = _controller.value.size.width == 0 ? 1920.0 : _controller.value.size.width.toDouble();
+        final rawH = _controller.value.size.height == 0 ? 1080.0 : _controller.value.size.height.toDouble();
+
         final maskRecorder = ui.PictureRecorder();
         final maskCanvas = Canvas(
           maskRecorder,
@@ -1183,6 +1227,8 @@ class _EditorScreenState extends State<EditorScreen> {
         await AppPaths.writeBytes(maskPath, maskByteData!.buffer.asUint8List());
 
         args = [
+          '-ss', trimStartStr,
+          '-t', durationSecs,
           '-i', _videoPath,
           '-framerate', '60', '-loop', '1', '-t', durationSecs, '-i',
           tempFramePath,
@@ -1246,8 +1292,7 @@ class _EditorScreenState extends State<EditorScreen> {
         ),
       );
 
-      final durationMicros =
-          _controller.value.duration.inMicroseconds.toDouble();
+      final durationMicros = trimDuration * 1000000.0;
       final result = await runFfmpeg(
         args: args,
         durationMicros: durationMicros,
@@ -1352,6 +1397,8 @@ class _EditorScreenState extends State<EditorScreen> {
         shadowOpacity: _shadowOpacity,
         shadowBlur: _shadowBlur,
         frameless: frameless,
+        trimStart: _trimStart,
+        trimEnd: _trimEnd,
       );
 
       final bytes = await exportComposedWebVideo(

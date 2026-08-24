@@ -76,14 +76,14 @@ Future<Uint8List> exportComposedWebVideo({
 
   recorder.start(200);
 
-  video.currentTime = 0;
+  video.currentTime = layout.trimStart ?? 0.0;
   await video.play().toDart;
 
   // Seek+draw loop at ~30fps using rAF, stop when ended.
   final drawDone = Completer<void>();
   late final JSFunction tickJs;
   void tick(num _) {
-    if (video.ended) {
+    if (video.ended || (layout.trimEnd != null && video.currentTime >= layout.trimEnd!)) {
       if (!drawDone.isCompleted) drawDone.complete();
       return;
     }
@@ -95,7 +95,13 @@ Future<Uint8List> exportComposedWebVideo({
       layout: layout,
     );
 
-    final progress = (video.currentTime / duration).clamp(0.0, 1.0);
+    double progress = 0.0;
+    if (layout.trimStart != null && layout.trimEnd != null) {
+      final total = layout.trimEnd! - layout.trimStart!;
+      progress = ((video.currentTime - layout.trimStart!) / total).clamp(0.0, 1.0);
+    } else {
+      progress = (video.currentTime / duration).clamp(0.0, 1.0);
+    }
     onProgress?.call(progress);
     web.window.requestAnimationFrame(tickJs);
   }
@@ -190,8 +196,10 @@ void _drawFrameless(
   double canvasW,
   double canvasH,
 ) {
-  final videoW = video.videoWidth == 0 ? 1920.0 : video.videoWidth.toDouble();
-  final videoH = video.videoHeight == 0 ? 1080.0 : video.videoHeight.toDouble();
+  final rawW = video.videoWidth == 0 ? 1920.0 : video.videoWidth.toDouble();
+  final rawH = video.videoHeight == 0 ? 1080.0 : video.videoHeight.toDouble();
+  final videoW = rawW;
+  final videoH = rawH;
 
   var scale = 1.0;
   if (videoW > canvasW * (1.0 - layout.padding) ||
@@ -242,6 +250,7 @@ void _drawFrameless(
   _drawVideoCover(
     ctx,
     video,
+    layout,
     visibleStartX - cropOffsetX,
     visibleStartY - cropOffsetY,
     scaledW,
@@ -311,6 +320,7 @@ void _drawWithDeviceFrame(
   _drawVideoCover(
     ctx,
     video,
+    layout,
     globalFrameX + scaledHoleX,
     globalFrameY + scaledHoleY,
     scaledHoleW,
@@ -334,20 +344,25 @@ void _drawWithDeviceFrame(
 void _drawVideoCover(
   web.CanvasRenderingContext2D ctx,
   web.HTMLVideoElement video,
+  WebExportLayout layout,
   double destX,
   double destY,
   double destW,
   double destH,
 ) {
-  final vw = video.videoWidth.toDouble();
-  final vh = video.videoHeight.toDouble();
-  if (vw <= 0 || vh <= 0 || destW <= 0 || destH <= 0) return;
+  final rawW = video.videoWidth.toDouble();
+  final rawH = video.videoHeight.toDouble();
+  if (rawW <= 0 || rawH <= 0 || destW <= 0 || destH <= 0) return;
+
+  final vw = rawW;
+  final vh = rawH;
 
   final scale = math.max(destW / vw, destH / vh);
   final sw = destW / scale;
   final sh = destH / scale;
   final sx = (vw - sw) / 2;
   final sy = (vh - sh) / 2;
+  
   ctx.drawImage(video, sx, sy, sw, sh, destX, destY, destW, destH);
 }
 

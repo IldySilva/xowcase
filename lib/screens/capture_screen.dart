@@ -22,6 +22,8 @@ class CaptureScreen extends StatefulWidget {
 class _CaptureScreenState extends State<CaptureScreen> {
   final CaptureService _api = CaptureService.create();
 
+  final a = '123';
+
   List<CaptureSource> _sources = [];
   bool _isLoading = true;
   String? _error;
@@ -32,8 +34,6 @@ class _CaptureScreenState extends State<CaptureScreen> {
 
   Timer? _recordingTimer;
   Duration _recordingDuration = Duration.zero;
-
-  int _selectedTab = 0; // 0: Screens, 1: Windows, 2: Simulators, 3: Import
 
   @override
   void initState() {
@@ -62,13 +62,9 @@ class _CaptureScreenState extends State<CaptureScreen> {
         _sources = sources;
         if (_selectedSource == null && sources.isNotEmpty) {
           final recordable = sources.where((s) => s.type != 3).toList();
-          _selectedSource =
-              recordable.isNotEmpty ? recordable.first : sources.first;
-        }
-        if (!_api.supportsNativeCapture &&
-            !_api.supportsBrowserCapture &&
-            sources.any((s) => s.type == 3)) {
-          _selectedTab = 3;
+          _selectedSource = recordable.isNotEmpty
+              ? recordable.first
+              : sources.first;
         }
         _isLoading = false;
       });
@@ -119,211 +115,141 @@ class _CaptureScreenState extends State<CaptureScreen> {
     final screens = _sources.where((s) => s.type == 0).toList();
     final windows = _sources.where((s) => s.type == 1).toList();
     final simulators = _sources.where((s) => s.type == 2).toList();
-    final imports = _sources.where((s) => s.type == 3).toList();
 
-    final currentList = switch (_selectedTab) {
-      0 => screens,
-      1 => windows,
-      2 => simulators,
-      3 => imports,
-      _ => screens,
-    };
-
-    final canRecordSelected = _selectedSource != null &&
+    final canRecordSelected =
+        _selectedSource != null &&
         _selectedSource!.type != 3 &&
         (_api.supportsNativeCapture || _api.supportsBrowserCapture);
 
     return GestureDetector(
       onPanStart: (_) => WindowService.startDragging(),
-      child: Container(
-        width: 500,
-        height: 450,
-        decoration: BoxDecoration(
-          color: Colors.white,
-          borderRadius: BorderRadius.circular(16),
-          border: Border.all(color: Colors.black.withValues(alpha: 0.06)),
-          boxShadow: [
-            BoxShadow(
-              color: Colors.black.withValues(alpha: 0.12),
-              blurRadius: 20,
-              offset: const Offset(0, 10),
-            ),
-          ],
-        ),
-        child: Column(
-          children: [
-            Padding(
-              padding: const EdgeInsets.fromLTRB(20, 20, 20, 10),
-              child: Row(
-                children: [
-                  Image.asset('assets/logo.png', width: 24, height: 24),
-                  const SizedBox(width: 12),
-                  const Text(
-                    'Select Source',
-                    style: TextStyle(
-                      fontSize: 16,
-                      fontWeight: FontWeight.bold,
-                      color: Color(0xFF1F2937),
+      child: DefaultTabController(
+        length: 3,
+        child: Container(
+          width: 500,
+          height: 450,
+          decoration: BoxDecoration(
+            color: Colors.white,
+            borderRadius: BorderRadius.circular(16),
+            border: Border.all(color: Colors.black.withValues(alpha: 0.06)),
+            boxShadow: [
+              BoxShadow(
+                color: Colors.black.withValues(alpha: 0.12),
+                blurRadius: 20,
+                offset: const Offset(0, 10),
+              ),
+            ],
+          ),
+          child: Column(
+            children: [
+              Padding(
+                padding: const EdgeInsets.fromLTRB(20, 20, 20, 10),
+                child: Row(
+                  children: [
+                    Image.asset('assets/logo.png', width: 24, height: 24),
+                    const SizedBox(width: 12),
+                    const Text(
+                      'Select Source',
+                      style: TextStyle(
+                        fontSize: 16,
+                        fontWeight: FontWeight.bold,
+                        color: Color(0xFF1F2937),
+                      ),
                     ),
-                  ),
-                  const Spacer(),
-                  IconButton(
-                    icon: const Icon(Icons.refresh, size: 20),
-                    color: Colors.black54,
-                    onPressed: _loadSources,
-                  ),
-                  if (!kIsWeb)
+                    const Spacer(),
                     IconButton(
-                      icon: const Icon(Icons.close, size: 20),
+                      icon: const Icon(Icons.refresh, size: 20),
                       color: Colors.black54,
-                      onPressed: _closeApp,
+                      onPressed: _loadSources,
                     ),
+                    if (!kIsWeb)
+                      IconButton(
+                        icon: const Icon(Icons.close, size: 20),
+                        color: Colors.black54,
+                        onPressed: _closeApp,
+                      ),
+                  ],
+                ),
+              ),
+              TabBar(
+                labelColor: const Color(0xFF0A84FF),
+                unselectedLabelColor: Colors.black54,
+                indicatorColor: const Color(0xFF0A84FF),
+                tabs: [
+                  Tab(text: 'Screens (${screens.length})'),
+                  Tab(text: 'Windows (${windows.length})'),
+                  Tab(text: 'Simulators (${simulators.length})'),
                 ],
               ),
-            ),
-            Text(
-              _debugState,
-              style: const TextStyle(fontSize: 10, color: Colors.grey),
-            ),
-            SingleChildScrollView(
-              scrollDirection: Axis.horizontal,
-              child: Row(
-                mainAxisAlignment: MainAxisAlignment.center,
-                children: [
-                  _buildTab(0, 'Screens', screens.length),
-                  _buildTab(1, 'Windows', windows.length),
-                  _buildTab(2, 'Simulators', simulators.length),
-                  _buildTab(3, 'Import', imports.isEmpty ? 1 : imports.length),
-                ],
+              const Divider(height: 1, color: Color(0xFFE5E5EA)),
+              Expanded(
+                child: _isLoading
+                    ? const Center(child: CircularProgressIndicator())
+                    : _error != null
+                    ? _buildErrorPane()
+                    : TabBarView(
+                        children: [
+                          _buildList(screens, Icons.monitor),
+                          _buildList(windows, Icons.window),
+                          _buildList(simulators, Icons.phone_iphone),
+                        ],
+                      ),
               ),
-            ),
-            const Divider(height: 1, color: Color(0xFFE5E5EA)),
-            Expanded(
-              child: _isLoading
-                  ? const Center(child: CircularProgressIndicator())
-                  : _error != null
-                      ? Center(
+              const Divider(height: 1, color: Color(0xFFE5E5EA)),
+              Padding(
+                padding: const EdgeInsets.all(16),
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: SizedBox(
+                        height: 48,
+                        child: OutlinedButton.icon(
+                          onPressed: _handleImportVideo,
+                          icon: const Icon(Icons.folder_open),
+                          label: const Text('Import video'),
+                          style: OutlinedButton.styleFrom(
+                            foregroundColor: const Color(0xFF1F2937),
+                            side: const BorderSide(color: Color(0xFFE5E5EA)),
+                            shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(24),
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: SizedBox(
+                        height: 48,
+                        child: ElevatedButton(
+                          style: ElevatedButton.styleFrom(
+                            backgroundColor: const Color(0xFFDC2626),
+                            disabledBackgroundColor: const Color(0xFFFCA5A5),
+                            elevation: 0,
+                            shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(24),
+                            ),
+                          ),
+                          onPressed: canRecordSelected
+                              ? () => _handleStartRecording(_selectedSource!)
+                              : null,
                           child: Text(
-                            'Error: $_error',
-                            style: const TextStyle(color: Colors.red),
-                          ),
-                        )
-                      : _selectedTab == 3
-                          ? _buildImportPane()
-                          : currentList.isEmpty
-                              ? Center(
-                                  child: Padding(
-                                    padding: const EdgeInsets.all(24),
-                                    child: Text(
-                                      _emptyMessage(),
-                                      textAlign: TextAlign.center,
-                                      style: const TextStyle(
-                                        color: Colors.black38,
-                                      ),
-                                    ),
-                                  ),
-                                )
-                              : ListView.builder(
-                                  padding: const EdgeInsets.all(12),
-                                  itemCount: currentList.length,
-                                  itemBuilder: (context, index) {
-                                    final s = currentList[index];
-                                    final isSelected = _selectedSource == s;
-                                    return Material(
-                                      color: isSelected
-                                          ? const Color(0xFF0A84FF)
-                                              .withValues(alpha: 0.1)
-                                          : Colors.transparent,
-                                      borderRadius: BorderRadius.circular(8),
-                                      child: ListTile(
-                                        leading: Icon(
-                                          _selectedTab == 0
-                                              ? Icons.monitor
-                                              : (_selectedTab == 1
-                                                  ? Icons.window
-                                                  : Icons.phone_iphone),
-                                          color: isSelected
-                                              ? const Color(0xFF0A84FF)
-                                              : Colors.black54,
-                                        ),
-                                        title: Text(
-                                          s.name,
-                                          style: TextStyle(
-                                            fontSize: 13,
-                                            fontWeight: isSelected
-                                                ? FontWeight.bold
-                                                : FontWeight.normal,
-                                            color: isSelected
-                                                ? const Color(0xFF0A84FF)
-                                                : const Color(0xFF1F2937),
-                                          ),
-                                        ),
-                                        shape: RoundedRectangleBorder(
-                                          borderRadius:
-                                              BorderRadius.circular(8),
-                                        ),
-                                        onTap: () => setState(() {
-                                          _selectedSource = s;
-                                        }),
-                                      ),
-                                    );
-                                  },
-                                ),
-            ),
-            const Divider(height: 1, color: Color(0xFFE5E5EA)),
-            Padding(
-              padding: const EdgeInsets.all(16),
-              child: Row(
-                children: [
-                  Expanded(
-                    child: SizedBox(
-                      height: 48,
-                      child: OutlinedButton.icon(
-                        onPressed: _handleImportVideo,
-                        icon: const Icon(Icons.folder_open),
-                        label: const Text('Import video'),
-                        style: OutlinedButton.styleFrom(
-                          foregroundColor: const Color(0xFF1F2937),
-                          side: const BorderSide(color: Color(0xFFE5E5EA)),
-                          shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(24),
+                            kIsWeb ? 'Record screen' : 'Record',
+                            style: const TextStyle(
+                              color: Colors.white,
+                              fontSize: 15,
+                              fontWeight: FontWeight.bold,
+                              letterSpacing: 0.5,
+                            ),
                           ),
                         ),
                       ),
                     ),
-                  ),
-                  const SizedBox(width: 12),
-                  Expanded(
-                    child: SizedBox(
-                      height: 48,
-                      child: ElevatedButton(
-                        style: ElevatedButton.styleFrom(
-                          backgroundColor: const Color(0xFFDC2626),
-                          disabledBackgroundColor: const Color(0xFFFCA5A5),
-                          elevation: 0,
-                          shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(24),
-                          ),
-                        ),
-                        onPressed: canRecordSelected
-                            ? () => _handleStartRecording(_selectedSource!)
-                            : null,
-                        child: Text(
-                          kIsWeb ? 'Record screen' : 'Record',
-                          style: const TextStyle(
-                            color: Colors.white,
-                            fontSize: 15,
-                            fontWeight: FontWeight.bold,
-                            letterSpacing: 0.5,
-                          ),
-                        ),
-                      ),
-                    ),
-                  ),
-                ],
+                  ],
+                ),
               ),
-            ),
-          ],
+            ],
+          ),
         ),
       ),
     );
@@ -339,81 +265,118 @@ class _CaptureScreenState extends State<CaptureScreen> {
     return 'No sources available.';
   }
 
-  Widget _buildImportPane() {
+  Widget _buildErrorPane() {
+    final isPermission =
+        (_error?.contains('PERMISSION_DENIED') ?? false) ||
+        (_error?.contains('declined TCCs') ?? false) ||
+        (_error?.contains('Code=-3801') ?? false);
+
+    if (isPermission) {
+      return Center(
+        child: Padding(
+          padding: const EdgeInsets.all(24),
+          child: Column(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              const Icon(
+                Icons.lock_outline,
+                size: 48,
+                color: Color(0xFFDC2626),
+              ),
+              const SizedBox(height: 16),
+              const Text(
+                'Permission Required',
+                style: TextStyle(
+                  fontSize: 16,
+                  fontWeight: FontWeight.bold,
+                  color: Color(0xFF1F2937),
+                ),
+              ),
+              const SizedBox(height: 8),
+              const Text(
+                'Please enable Screen Recording for Xowcase in your Mac settings.',
+                textAlign: TextAlign.center,
+                style: TextStyle(color: Colors.black54),
+              ),
+              const SizedBox(height: 24),
+              ElevatedButton(
+                onPressed: () => WindowService.openScreenRecordingSettings(),
+                style: ElevatedButton.styleFrom(
+                  backgroundColor: const Color(0xFF0A84FF),
+                  foregroundColor: Colors.white,
+                  elevation: 0,
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(24),
+                  ),
+                ),
+                child: const Text('Open Settings'),
+              ),
+            ],
+          ),
+        ),
+      );
+    }
+
     return Center(
       child: Padding(
         padding: const EdgeInsets.all(24),
-        child: Column(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            const Icon(Icons.video_file_outlined, size: 48, color: Colors.black38),
-            const SizedBox(height: 16),
-            const Text(
-              'Open an existing recording to wrap it in a device frame.',
-              textAlign: TextAlign.center,
-              style: TextStyle(color: Colors.black54),
-            ),
-            const SizedBox(height: 20),
-            ElevatedButton.icon(
-              onPressed: _handleImportVideo,
-              icon: const Icon(Icons.upload_file),
-              label: const Text('Choose video'),
-              style: ElevatedButton.styleFrom(
-                backgroundColor: const Color(0xFF0A84FF),
-                foregroundColor: Colors.white,
-              ),
-            ),
-          ],
+        child: SelectableText(
+          'Error: $_error',
+          textAlign: TextAlign.center,
+          style: const TextStyle(color: Colors.red),
         ),
       ),
     );
   }
 
-  Widget _buildTab(int index, String title, int count) {
-    final isSelected = _selectedTab == index;
-    return GestureDetector(
-      onTap: () => setState(() => _selectedTab = index),
-      child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-        decoration: BoxDecoration(
-          border: Border(
-            bottom: BorderSide(
-              color: isSelected ? const Color(0xFF0A84FF) : Colors.transparent,
-              width: 2,
-            ),
+  Widget _buildList(List<CaptureSource> list, IconData icon) {
+    if (list.isEmpty) {
+      return Center(
+        child: Padding(
+          padding: const EdgeInsets.all(24),
+          child: Text(
+            _emptyMessage(),
+            textAlign: TextAlign.center,
+            style: const TextStyle(color: Colors.black38),
           ),
         ),
-        child: Row(
-          children: [
-            Text(
-              title,
+      );
+    }
+    return ListView.builder(
+      padding: const EdgeInsets.all(12),
+      itemCount: list.length,
+      itemBuilder: (context, index) {
+        final s = list[index];
+        final isSelected = _selectedSource == s;
+        return Material(
+          color: isSelected
+              ? const Color(0xFF0A84FF).withValues(alpha: 0.1)
+              : Colors.transparent,
+          borderRadius: BorderRadius.circular(8),
+          child: ListTile(
+            leading: Icon(
+              icon,
+              color: isSelected ? const Color(0xFF0A84FF) : Colors.black54,
+            ),
+            title: Text(
+              s.name,
               style: TextStyle(
                 fontSize: 13,
-                color: isSelected ? const Color(0xFF0A84FF) : Colors.black54,
-                fontWeight: isSelected ? FontWeight.bold : FontWeight.w500,
-              ),
-            ),
-            const SizedBox(width: 6),
-            Container(
-              padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-              decoration: BoxDecoration(
+                fontWeight: isSelected ? FontWeight.bold : FontWeight.normal,
                 color: isSelected
-                    ? const Color(0xFF0A84FF).withValues(alpha: 0.1)
-                    : const Color(0xFFF3F4F6),
-                borderRadius: BorderRadius.circular(10),
-              ),
-              child: Text(
-                '$count',
-                style: TextStyle(
-                  fontSize: 11,
-                  fontWeight: FontWeight.bold,
-                  color: isSelected ? const Color(0xFF0A84FF) : Colors.black45,
-                ),
+                    ? const Color(0xFF0A84FF)
+                    : const Color(0xFF1F2937),
               ),
             ),
-          ],
-        ),
-      ),
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(8),
+            ),
+            onTap: () => setState(() {
+              _selectedSource = s;
+            }),
+          ),
+        );
+      },
     );
   }
 
@@ -637,7 +600,7 @@ class _CaptureScreenState extends State<CaptureScreen> {
           ),
         )
         .then((_) {
-      WindowService.setSize(width: 500, height: 450);
-    });
+          WindowService.setSize(width: 500, height: 450);
+        });
   }
 }

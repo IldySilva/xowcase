@@ -21,6 +21,8 @@ class WebExportLayout {
   final double shadowOpacity;
   final double shadowBlur;
   final bool frameless;
+  final double? trimStart;
+  final double? trimEnd;
 
   const WebExportLayout({
     required this.canvasW,
@@ -39,6 +41,8 @@ class WebExportLayout {
     required this.shadowOpacity,
     required this.shadowBlur,
     required this.frameless,
+    this.trimStart,
+    this.trimEnd,
   });
 }
 

@@ -202,9 +202,6 @@ class CaptureApiImpl: NSObject, CaptureApi {
                 let hasAccess = CGPreflightScreenCaptureAccess()
                 if !hasAccess {
                     CGRequestScreenCaptureAccess()
-                    let error = PigeonError(code: "PERMISSION_DENIED", message: "Screen Recording permission is required. The system prompt should appear. Please allow it in System Settings, then click the Refresh (🔄) button.", details: nil)
-                    completion(.failure(error))
-                    return
                 }
                 
                 SCShareableContent.getExcludingDesktopWindows(true, onScreenWindowsOnly: true) { content, error in
@@ -485,6 +482,11 @@ class MainFlutterWindow: NSWindow {
       } else if call.method == "startDragging" {
          if let event = NSApp.currentEvent {
             self.performDrag(with: event)
+         }
+         result(nil)
+      } else if call.method == "openSettings" {
+         if let url = URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_ScreenCapture") {
+            NSWorkspace.shared.open(url)
          }
          result(nil)
       } else {

@@ -34,4 +34,11 @@ class WindowService {
       await _channel.invokeMethod('startDragging');
     } catch (_) {}
   }
+
+  static Future<void> openScreenRecordingSettings() async {
+    if (kIsWeb || defaultTargetPlatform != TargetPlatform.macOS) return;
+    try {
+      await _channel.invokeMethod('openSettings');
+    } catch (_) {}
+  }
 }
