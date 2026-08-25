@@ -26,6 +26,7 @@ class _CaptureScreenState extends State<CaptureScreen> {
 
   List<CaptureSource> _sources = [];
   bool _isLoading = true;
+  bool _isImporting = false;
   String? _error;
   String _debugState = 'Init';
 
@@ -102,11 +103,50 @@ class _CaptureScreenState extends State<CaptureScreen> {
     final isRecording = _activeSource != null;
     return Scaffold(
       backgroundColor: kIsWeb ? const Color(0xFFF3F4F6) : Colors.transparent,
-      body: Center(
-        child: AnimatedSwitcher(
-          duration: const Duration(milliseconds: 300),
-          child: isRecording ? _buildRecordingPill() : _buildDashboard(),
-        ),
+      body: Stack(
+        children: [
+          Center(
+            child: AnimatedSwitcher(
+              duration: const Duration(milliseconds: 300),
+              child: isRecording ? _buildRecordingPill() : _buildDashboard(),
+            ),
+          ),
+          if (_isImporting)
+            Positioned.fill(
+              child: Container(
+                color: Colors.black.withValues(alpha: 0.7),
+                child: Center(
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      const CircularProgressIndicator(
+                        valueColor: AlwaysStoppedAnimation<Color>(Color(0xFF0A84FF)),
+                        strokeWidth: 3,
+                      ),
+                      const SizedBox(height: 24),
+                      const Text(
+                        'Preparing Video...',
+                        style: TextStyle(
+                          color: Colors.white,
+                          fontSize: 18,
+                          fontWeight: FontWeight.w600,
+                          letterSpacing: 0.5,
+                        ),
+                      ),
+                      const SizedBox(height: 8),
+                      Text(
+                        'This might take a moment.',
+                        style: TextStyle(
+                          color: Colors.white.withValues(alpha: 0.7),
+                          fontSize: 14,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+        ],
       ),
     );
   }
@@ -516,7 +556,16 @@ class _CaptureScreenState extends State<CaptureScreen> {
       final picked = await _api.importVideo();
       if (picked == null) return;
       if (!mounted) return;
-      _openEditorWithSource(
+      
+      setState(() {
+        _isImporting = true;
+      });
+      
+      // Let the beautiful loading screen render before blocking the thread with player initialization
+      await Future.delayed(const Duration(milliseconds: 300));
+
+      if (!mounted) return;
+      await _openEditorWithSource(
         VideoSource(
           pathOrUrl: picked.pathOrUrl,
           isNetworkUrl: picked.isNetworkUrl,
@@ -524,8 +573,17 @@ class _CaptureScreenState extends State<CaptureScreen> {
         ),
         picked.asSource,
       );
+      
+      if (mounted) {
+        setState(() {
+          _isImporting = false;
+        });
+      }
     } catch (e) {
       if (mounted) {
+        setState(() {
+          _isImporting = false;
+        });
         showToast(context, 'Import failed: $e', isError: true);
       }
     }
@@ -576,7 +634,7 @@ class _CaptureScreenState extends State<CaptureScreen> {
         return;
       }
 
-      _openEditorWithSource(
+      await _openEditorWithSource(
         VideoSource(
           pathOrUrl: videoPath,
           isNetworkUrl: kIsWeb || videoPath.startsWith('blob:'),
@@ -590,17 +648,19 @@ class _CaptureScreenState extends State<CaptureScreen> {
     }
   }
 
-  void _openEditorWithSource(VideoSource video, CaptureSource source) {
+  Future<void> _openEditorWithSource(VideoSource video, CaptureSource source) async {
     WindowService.setSize(width: 1200, height: 800);
 
-    Navigator.of(context)
-        .push(
-          MaterialPageRoute(
-            builder: (_) => EditorScreen(video: video, source: source),
-          ),
-        )
-        .then((_) {
-          WindowService.setSize(width: 500, height: 450);
-        });
+    await Navigator.of(context).push(
+      PageRouteBuilder(
+        pageBuilder: (context, animation, secondaryAnimation) => EditorScreen(video: video, source: source),
+        transitionsBuilder: (context, animation, secondaryAnimation, child) {
+          return FadeTransition(opacity: animation, child: child);
+        },
+        transitionDuration: const Duration(milliseconds: 300),
+      ),
+    );
+
+    WindowService.setSize(width: 500, height: 450);
   }
 }

@@ -912,57 +912,183 @@ class _EditorScreenState extends State<EditorScreen> {
   }
 
   Widget _buildTimeline() {
+    if (!_controller.value.isInitialized) return const SizedBox();
+
+    final maxDuration = _controller.value.duration.inMilliseconds / 1000.0;
+    
+    // Format duration helper
+    String formatDuration(double secs) {
+      final m = (secs / 60).floor();
+      final s = (secs % 60).floor();
+      final ms = ((secs * 100) % 100).floor(); // Get two decimal places for MS
+      return '${m.toString().padLeft(2, '0')}:${s.toString().padLeft(2, '0')}.${ms.toString().padLeft(2, '0')}';
+    }
+
     return Container(
-      height: 64,
+      height: 156,
+      padding: const EdgeInsets.symmetric(horizontal: 32, vertical: 16),
       decoration: const BoxDecoration(
-        color: Colors.white,
-        border: Border(top: BorderSide(color: Color(0xFFE5E5EA), width: 1)),
+        color: Colors.transparent, // Minimalistic, no harsh borders
       ),
-      child: Row(
+      child: Column(
         children: [
-          const SizedBox(width: 24),
-          Container(
-            width: 40,
-            height: 40,
-            decoration: const BoxDecoration(
-              color: Color(0xFF0A84FF),
-              shape: BoxShape.circle,
-            ),
-            child: IconButton(
-              padding: EdgeInsets.zero,
-              icon: Icon(
-                _controller.value.isPlaying ? Icons.pause : Icons.play_arrow,
-                color: Colors.white,
-                size: 24,
+          // Top Info Row: Current Time, Blade Button, Total Time
+          Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [
+              AnimatedBuilder(
+                animation: _controller,
+                builder: (context, child) {
+                  final currentPos = _controller.value.position.inMilliseconds / 1000.0;
+                  return Text(
+                    formatDuration(currentPos),
+                    style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: Color(0xFF8E8E93)),
+                  );
+                },
               ),
-              onPressed: () {
-                setState(() {
-                  _controller.value.isPlaying
-                      ? _controller.pause()
-                      : _controller.play();
-                });
-              },
+              Text(
+                formatDuration(maxDuration),
+                style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: Color(0xFF8E8E93)),
+              ),
+            ],
+          ),
+          const SizedBox(height: 12),
+          // Timeline Bar
+          Expanded(
+            child: Stack(
+              alignment: Alignment.center,
+              children: [
+                // Minimal Background Track
+                Container(
+                  height: 32,
+                  decoration: BoxDecoration(
+                    color: const Color(0xFFE5E5EA).withValues(alpha: 0.5),
+                    borderRadius: BorderRadius.circular(16),
+                  ),
+                ),
+                // Range Slider for Trimming
+                SliderTheme(
+                  data: SliderThemeData(
+                    trackHeight: 32,
+                    activeTrackColor: const Color(0xFF000000).withValues(alpha: 0.1),
+                    inactiveTrackColor: Colors.transparent,
+                    thumbColor: const Color(0xFF000000),
+                    overlayColor: const Color(0xFF000000).withValues(alpha: 0.05),
+                    thumbShape: const RoundSliderThumbShape(enabledThumbRadius: 10, elevation: 2),
+                    overlayShape: const RoundSliderOverlayShape(overlayRadius: 20),
+                    showValueIndicator: ShowValueIndicator.always,
+                    valueIndicatorTextStyle: const TextStyle(
+                      color: Colors.white,
+                      fontSize: 12,
+                      fontWeight: FontWeight.w600,
+                    ),
+                    valueIndicatorColor: Colors.black87,
+                  ),
+                  child: RangeSlider(
+                    values: RangeValues(_trimStart, _trimEnd),
+                    min: 0.0,
+                    max: maxDuration > 0 ? maxDuration : 1.0,
+                    labels: RangeLabels(
+                      formatDuration(_trimStart),
+                      formatDuration(_trimEnd),
+                    ),
+                    onChanged: (RangeValues values) {
+                      setState(() {
+                        _trimStart = values.start;
+                        _trimEnd = values.end;
+                      });
+                      _controller.seekTo(Duration(milliseconds: (_trimStart * 1000).toInt()));
+                    },
+                  ),
+                ),
+                // Playhead (Current Position Indicator)
+                Positioned.fill(
+                  child: AnimatedBuilder(
+                    animation: _controller,
+                    builder: (context, child) {
+                      final currentPos = _controller.value.position.inMilliseconds / 1000.0;
+                      double percent = 0.0;
+                      if (maxDuration > 0) percent = currentPos / maxDuration;
+
+                      return LayoutBuilder(
+                        builder: (context, constraints) {
+                          final padding = 24.0; 
+                          final trackWidth = constraints.maxWidth - (padding * 2);
+                          final left = padding + (trackWidth * percent);
+                          return Stack(
+                            children: [
+                              Positioned(
+                                left: left.clamp(0.0, constraints.maxWidth) - 1,
+                                top: 0,
+                                bottom: 0,
+                                child: Container(
+                                  width: 2,
+                                  decoration: BoxDecoration(
+                                    color: Colors.black,
+                                    borderRadius: BorderRadius.circular(1),
+                                  ),
+                                ),
+                              ),
+                            ],
+                          );
+                        },
+                      );
+                    },
+                  ),
+                ),
+              ],
             ),
           ),
-          const SizedBox(width: 24),
-          if (_controller.value.isInitialized)
-            Expanded(
-              child: RangeSlider(
-                values: RangeValues(_trimStart, _trimEnd),
-                min: 0.0,
-                max: _controller.value.duration.inMilliseconds / 1000.0,
-                onChanged: (RangeValues values) {
-                  setState(() {
-                    _trimStart = values.start;
-                    _trimEnd = values.end;
-                  });
-                  _controller.seekTo(Duration(milliseconds: (_trimStart * 1000).toInt()));
+          const SizedBox(height: 12),
+          // Minimal Controls
+          Row(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              // Rewind
+              IconButton(
+                icon: const Icon(Icons.replay_5_rounded, color: Colors.black87, size: 24),
+                splashRadius: 20,
+                onPressed: () {
+                  final newPos = _controller.value.position.inSeconds - 5;
+                  _controller.seekTo(Duration(seconds: newPos < 0 ? 0 : newPos));
                 },
-                activeColor: const Color(0xFF0A84FF),
-                inactiveColor: const Color(0xFFE5E5EA),
+                tooltip: 'Rewind 5s',
               ),
-            ),
-          const SizedBox(width: 24),
+              const SizedBox(width: 12),
+              // Play / Pause (Minimalistic)
+              GestureDetector(
+                onTap: () {
+                  setState(() {
+                    _controller.value.isPlaying ? _controller.pause() : _controller.play();
+                  });
+                },
+                child: Container(
+                  width: 44,
+                  height: 44,
+                  decoration: BoxDecoration(
+                    color: Colors.black87,
+                    borderRadius: BorderRadius.circular(14), // Squircle-like
+                  ),
+                  child: Icon(
+                    _controller.value.isPlaying ? Icons.pause_rounded : Icons.play_arrow_rounded,
+                    color: Colors.white,
+                    size: 28,
+                  ),
+                ),
+              ),
+              const SizedBox(width: 12),
+              // Forward
+              IconButton(
+                icon: const Icon(Icons.forward_5_rounded, color: Colors.black87, size: 24),
+                splashRadius: 20,
+                onPressed: () {
+                  final newPos = _controller.value.position.inSeconds + 5;
+                  _controller.seekTo(Duration(seconds: newPos));
+                },
+                tooltip: 'Forward 5s',
+              ),
+            ],
+          ),
         ],
       ),
     );
